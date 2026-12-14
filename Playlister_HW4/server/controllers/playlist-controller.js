@@ -7,7 +7,7 @@ const User = require('../models/user-model');
     
     @author McKilla Gorilla
 */
-createPlaylist = (req, res) => {
+createPlaylist = async (req, res) => {
     const body = req.body;
     console.log("createPlaylist body: " + JSON.stringify(body));
 
@@ -24,13 +24,17 @@ createPlaylist = (req, res) => {
         return res.status(400).json({ success: false, error: err })
     }
 
-    User.findOne({ _id: req.userId }, (err, user) => {
+    try {
+        const user = await User.findOne({ _id: req.userId });
+        if (!user) {
+            return res.status(404).json({ errorMessage: 'User not found!' });
+        }
         console.log("user found: " + JSON.stringify(user));
         user.playlists.push(playlist._id);
-        user
+        return await user
             .save()
             .then(() => {
-                playlist
+                return playlist
                     .save()
                     .then(() => {
                         return res.status(201).json({
@@ -43,14 +47,18 @@ createPlaylist = (req, res) => {
                         })
                     })
             });
-    })
+    } catch (error) {
+        console.error(error);
+        return res.status(400).json({ errorMessage: 'Playlist Not Created!' });
+    }
 }
 deletePlaylist = async (req, res) => {
     console.log("delete Playlist with id: " + JSON.stringify(req.params.id));
     console.log("delete " + req.params.id);
-    Playlist.findById({ _id: req.params.id }, (err, playlist) => {
+    try {
+        const playlist = await Playlist.findById(req.params.id);
         console.log("playlist found: " + JSON.stringify(playlist));
-        if (err) {
+        if (!playlist) {
             return res.status(404).json({
                 errorMessage: 'Playlist not found!',
             })
@@ -58,16 +66,16 @@ deletePlaylist = async (req, res) => {
 
         // DOES THIS LIST BELONG TO THIS USER?
         async function asyncFindUser(list) {
-            User.findOne({ email: list.ownerEmail }, (err, user) => {
+            const user = await User.findOne({ email: list.ownerEmail });
+            if (!user) {
+                return res.status(404).json({ errorMessage: 'User not found!' });
+            }
                 console.log("user._id: " + user._id);
                 console.log("req.userId: " + req.userId);
                 if (user._id == req.userId) {
                     console.log("correct user!");
-                    Playlist.findOneAndDelete({ _id: req.params.id }, () => {
-                        return res.status(200).json({
-                            success: true
-                        });
-                    }).catch(err => console.log(err))
+                    await Playlist.findOneAndDelete({ _id: req.params.id });
+                    return res.status(200).json({ success: true });
                 }
                 else {
                     console.log("incorrect user!");
@@ -75,23 +83,29 @@ deletePlaylist = async (req, res) => {
                         errorMessage: "authentication error" 
                     });
                 }
-            });
         }
-        asyncFindUser(playlist);
-    })
+        return await asyncFindUser(playlist);
+    } catch (error) {
+        console.error(error);
+        return res.status(404).json({ errorMessage: 'Playlist not found!' });
+    }
 }
 getPlaylistById = async (req, res) => {
     console.log("Find Playlist with id: " + JSON.stringify(req.params.id));
 
-    await Playlist.findById({ _id: req.params.id }, (err, list) => {
-        if (err) {
-            return res.status(400).json({ success: false, error: err });
+    try {
+        const list = await Playlist.findById(req.params.id);
+        if (!list) {
+            return res.status(404).json({ success: false, errorMessage: 'Playlist not found!' });
         }
         console.log("Found list: " + JSON.stringify(list));
 
         // DOES THIS LIST BELONG TO THIS USER?
         async function asyncFindUser(list) {
-            await User.findOne({ email: list.ownerEmail }, (err, user) => {
+            const user = await User.findOne({ email: list.ownerEmail });
+            if (!user) {
+                return res.status(404).json({ success: false, errorMessage: 'User not found!' });
+            }
                 console.log("user._id: " + user._id);
                 console.log("req.userId: " + req.userId);
                 if (user._id == req.userId) {
@@ -102,22 +116,25 @@ getPlaylistById = async (req, res) => {
                     console.log("incorrect user!");
                     return res.status(400).json({ success: false, description: "authentication error" });
                 }
-            });
         }
-        asyncFindUser(list);
-    }).catch(err => console.log(err))
+        return await asyncFindUser(list);
+    } catch (error) {
+        console.error(error);
+        return res.status(400).json({ success: false, error });
+    }
 }
 getPlaylistPairs = async (req, res) => {
     console.log("getPlaylistPairs");
-    await User.findOne({ _id: req.userId }, (err, user) => {
+    try {
+        const user = await User.findOne({ _id: req.userId });
+        if (!user) {
+            return res.status(404).json({ success: false, errorMessage: 'User not found!' });
+        }
         console.log("find user with id " + req.userId);
         async function asyncFindList(email) {
             console.log("find all Playlists owned by " + email);
-            await Playlist.find({ ownerEmail: email }, (err, playlists) => {
+            const playlists = await Playlist.find({ ownerEmail: email });
                 console.log("found Playlists: " + JSON.stringify(playlists));
-                if (err) {
-                    return res.status(400).json({ success: false, error: err })
-                }
                 if (!playlists) {
                     console.log("!playlists.length");
                     return res
@@ -138,23 +155,26 @@ getPlaylistPairs = async (req, res) => {
                     }
                     return res.status(200).json({ success: true, idNamePairs: pairs })
                 }
-            }).catch(err => console.log(err))
         }
-        asyncFindList(user.email);
-    }).catch(err => console.log(err))
+        return await asyncFindList(user.email);
+    } catch (error) {
+        console.error(error);
+        return res.status(400).json({ success: false, error });
+    }
 }
 getPlaylists = async (req, res) => {
-    await Playlist.find({}, (err, playlists) => {
-        if (err) {
-            return res.status(400).json({ success: false, error: err })
-        }
+    try {
+        const playlists = await Playlist.find({});
         if (!playlists.length) {
             return res
                 .status(404)
                 .json({ success: false, error: `Playlists not found` })
         }
         return res.status(200).json({ success: true, data: playlists })
-    }).catch(err => console.log(err))
+    } catch (error) {
+        console.error(error);
+        return res.status(400).json({ success: false, error });
+    }
 }
 updatePlaylist = async (req, res) => {
     const body = req.body
@@ -168,18 +188,21 @@ updatePlaylist = async (req, res) => {
         })
     }
 
-    Playlist.findOne({ _id: req.params.id }, (err, playlist) => {
+    try {
+        const playlist = await Playlist.findOne({ _id: req.params.id });
         console.log("playlist found: " + JSON.stringify(playlist));
-        if (err) {
+        if (!playlist) {
             return res.status(404).json({
-                err,
                 message: 'Playlist not found!',
             })
         }
 
         // DOES THIS LIST BELONG TO THIS USER?
         async function asyncFindUser(list) {
-            await User.findOne({ email: list.ownerEmail }, (err, user) => {
+            const user = await User.findOne({ email: list.ownerEmail });
+            if (!user) {
+                return res.status(404).json({ success: false, errorMessage: 'User not found!' });
+            }
                 console.log("user._id: " + user._id);
                 console.log("req.userId: " + req.userId);
                 if (user._id == req.userId) {
@@ -188,7 +211,7 @@ updatePlaylist = async (req, res) => {
 
                     list.name = body.playlist.name;
                     list.songs = body.playlist.songs;
-                    list
+                    return list
                         .save()
                         .then(() => {
                             console.log("SUCCESS!!!");
@@ -210,10 +233,12 @@ updatePlaylist = async (req, res) => {
                     console.log("incorrect user!");
                     return res.status(400).json({ success: false, description: "authentication error" });
                 }
-            });
         }
-        asyncFindUser(playlist);
-    })
+        return await asyncFindUser(playlist);
+    } catch (error) {
+        console.error(error);
+        return res.status(404).json({ error, message: 'Playlist not updated!' });
+    }
 }
 module.exports = {
     createPlaylist,
